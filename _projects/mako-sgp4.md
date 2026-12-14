@@ -13,7 +13,7 @@ demo: /projects/mako-sgp4/demo/
     <img src="{{ 'assets/images/mako/logo.png' | relative_url }}" alt="mako-sgp4 logo" style="width:50%; border-radius:10px;">
 </div>
 
-mako-sgp4 is a Rust crate that parses General Perturbation (GP) element sets and propagates them with the SGP4/SDP4 algorithm. Given any TLE or OMM from Space-Track or CelesTrak, SGP4 can propagate the satellite's state to a position and velocity at a desired time. The motivations for this project were twofold: 
+mako-sgp4 is a Rust crate that parses General Perturbation (GP) element sets and propagates them with the SGP4/SDP4 algorithm. Given any TLE or OMM from Space-Track or CelesTrak, SGP4 can propagate the satellite's state to a position and velocity at a desired time. As of version 0.4.0, a user can now fit a GP element set to a series of observed states. The motivations for this project were twofold: 
 1. To learn Rust
 2. To understand SGP4 from the theory side
 
@@ -33,7 +33,7 @@ The theory and equations used in mako-sgp4 are written up in a [math specificati
 
 # Formats
 ---
-mako-sgp4 accepts both Two-Line Element sets (TLEs) and Orbit Mean-Elements Messages (OMMs). TLE and OMM KVN parsing have no third-party dependencies. OMM XML, JSON, and CSV are optional features, so users only pull in what they need. Additionally, mako-sgp4 supports the new alpha-5 TLE convention.
+mako-sgp4 accepts both Two-Line Element sets (TLEs) and Orbit Mean-Elements Messages (OMMs). TLE and OMM KVN parsing need nothing beyond [libm](https://crates.io/crates/libm). OMM XML, JSON, and CSV are optional features, so users only pull in what they need. Additionally, mako-sgp4 supports the new alpha-5 TLE convention.
 
 ### Example TLE
 ```
@@ -73,10 +73,22 @@ MEAN_MOTION_DOT = -.2182E-4
 MEAN_MOTION_DDOT = -.1E-4
 ```
 
+# GP Fitting
+---
+Version 0.4.0 solves the problem of fitting a GP element set to timestamped observations. Given TEME positions, or full position and velocity states, `fit_gp` can solve for the TLE/OMM whose SGP4 propagation best matches them. Following the work of Vallado and Crawford, mako-sgp4 solves a weighted least-squares problem with Levenberg-Marquardt, in equinoctial elements so near-circular and near-equatorial orbits don't go singular. B\* is estimated alongside the six mean elements. The fit supports per-observation measurement noise, rejects outliers, and returns its residuals and covariance along with the element set.
+
+The mathematical methodology is written up in [Section 9 of the math specification](https://github.com/markparal/mako-sgp4/blob/main/docs/mathspec.md#9-gp-element-set-fitting).
+
+# Embedded Use Support
+---
+mako-sgp4 is `no_std` and needs only `alloc`, so it builds for bare-metal targets such as ARM Cortex-M flight computers. All floating-point math goes through libm, so results are bit-identical across platforms.
+
 # Verification
 ---
 It is important to me that mako-sgp4 is accurate. The code is tested against standard Vallado test cases and additional test cases generated with [python-sgp4](https://github.com/brandon-rhodes/python-sgp4). In every case, it agrees with the reference SGP4 implementation to within 1 mm in position and 1 mm/s in velocity, per component. The test suite enforces that tolerance in every future version.
 
+The GP fit code is tested and validated on synthetic data and on three days of precise ephemerides for Sentinel-1A (LEO), a GPS satellite, and two QZSS satellites (inclined geosynchronous). Fits of 1 to 3 days match these orbits to 0.1 to 1.3 km RMS. This is equivalent to SGP4's own model error. At the best arc length for each orbit class, the fitted element set can predict the next day to within 0.2 to 1.5 km.
+
 # What's Next
 ---
-The next major feature is the reverse problem: fitting a GP element set to a series of state vectors. Given the positions and velocities from GPS or a high-fidelity propagator, the goal is to find the TLE/OMM whose SGP4 propagation best matches them. I also plan to add a Python wrapper.
+The next major feature is a Python wrapper, covering parsing, propagation, and GP fitting. After that, I plan to settle the public API for a 1.0.0 release.

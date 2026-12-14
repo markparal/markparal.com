@@ -687,7 +687,7 @@ function run() {
       noradId: sat.noradId,
       epoch: sat.epochUnixMs,
       period: sat.periodMinutes,
-      inclination: sat.inclination,
+      inclination: sat.inclinationDeg,
       teme: [], geo: [],
     };
   });

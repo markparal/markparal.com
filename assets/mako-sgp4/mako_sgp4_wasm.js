@@ -1,6 +1,170 @@
 /* @ts-self-types="./mako_sgp4_wasm.d.ts" */
 
 /**
+ * Result of a GP fit
+ *
+ * Wraps a [`FitResult`] for use from JavaScript. Residuals and RMS values
+ * come from the fitted element set, so they describe exactly what
+ * [`Fit::satellite`] propagates.
+ *
+ * # Examples
+ * ```rust
+ * use mako_sgp4_wasm::{Satellite, fit_gp};
+ *
+ * // Sample states from a TLE every 10 minutes for 6 hours
+ * let tle = "\
+ * 1 25544U 98067A   08264.51782528 -.00002182 -00100-2 -11606-4 0  2921
+ * 2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537";
+ * let sat = Satellite::new(tle).ok().unwrap();
+ * let times: Vec<f64> = (0..37).map(|k| sat.epoch_unix_ms() + k as f64 * 600_000.0).collect();
+ * let states: Vec<f64> = (0..37)
+ *     .flat_map(|k| sat.propagate(k as f64 * 10.0).ok().unwrap())
+ *     .collect();
+ *
+ * // Fit them back with no stated noise
+ * let fit = fit_gp(&times, &states, 0.0, 0.0).ok().unwrap();
+ * assert!(fit.rms_position_km().unwrap() < 1e-3);
+ * ```
+ */
+export class Fit {
+    static __wrap(ptr) {
+        const obj = Object.create(Fit.prototype);
+        obj.__wbg_ptr = ptr;
+        FitFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        FitFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_fit_free(ptr, 0);
+    }
+    /**
+     * Covariance of the fitted unknowns
+     *
+     * Row-major 7 x 7 in the order n (Kozai) \[rad/min\], a_f, a_g, chi, psi
+     * \[\], lambda \[rad\], B* \[1/ER\]. a_f, a_g, chi, psi and lambda use
+     * the retrograde factor given by `retrogradeFactor`.
+     *
+     * # Returns
+     * * `covariance` - 49 values
+     * @returns {Float64Array}
+     */
+    get covariance() {
+        const ret = wasm.fit_covariance(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * Jacobian builds, summed over all outlier passes
+     *
+     * # Returns
+     * * `iterations` - Number of Jacobian builds
+     * @returns {number}
+     */
+    get iterations() {
+        const ret = wasm.fit_iterations(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Indices of the rejected observations
+     *
+     * # Returns
+     * * `rejected` - Input indices, ascending
+     * @returns {Uint32Array}
+     */
+    get rejected() {
+        const ret = wasm.fit_rejected(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Position residuals in radial, in-track and cross-track axes
+     *
+     * Observed minus computed, one per input observation, rejected ones
+     * included. An observation without a position would hold three NaNs, so
+     * the indices always match the input.
+     *
+     * # Returns
+     * * `residuals` - `[r0, i0, c0, r1, ...]` \[km\]
+     * @returns {Float64Array}
+     */
+    get residualsRic() {
+        const ret = wasm.fit_residualsRic(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * Retrograde factor of the covariance
+     *
+     * Defines a_f, a_g, chi, psi and lambda in `covariance`: +1 if the
+     * starting orbit is at or below 90 deg inclination, else -1, kept for
+     * the whole fit, so a fit near 90 deg can end on either side.
+     *
+     * # Returns
+     * * `factor` - +1 or -1
+     * @returns {number}
+     */
+    get retrogradeFactor() {
+        const ret = wasm.fit_retrogradeFactor(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * RMS of the 3D position residuals over kept observations
+     *
+     * # Returns
+     * * `rms` - Position RMS \[km\], or `undefined` if no kept observation has
+     *   a position, which can't happen with states or positions
+     * @returns {number | undefined}
+     */
+    get rmsPositionKm() {
+        const ret = wasm.fit_rmsPositionKm(this.__wbg_ptr);
+        return ret[0] === 0 ? undefined : ret[1];
+    }
+    /**
+     * RMS of the 3D velocity residuals over kept observations
+     *
+     * # Returns
+     * * `rms` - Velocity RMS \[km/s\], or `undefined` for a position-only fit
+     * @returns {number | undefined}
+     */
+    get rmsVelocityKmPerS() {
+        const ret = wasm.fit_rmsVelocityKmPerS(this.__wbg_ptr);
+        return ret[0] === 0 ? undefined : ret[1];
+    }
+    /**
+     * The fitted element set, ready to propagate or write out
+     *
+     * # Returns
+     * * `satellite` - A copy of the fitted element set
+     * @returns {Satellite}
+     */
+    satellite() {
+        const ret = wasm.fit_satellite(this.__wbg_ptr);
+        return Satellite.__wrap(ret);
+    }
+    /**
+     * Variance factor of the fit
+     *
+     * # Returns
+     * * `factor` - The variance factor, or `undefined` for a single state
+     * @returns {number | undefined}
+     */
+    get varianceFactor() {
+        const ret = wasm.fit_varianceFactor(this.__wbg_ptr);
+        return ret[0] === 0 ? undefined : ret[1];
+    }
+}
+if (Symbol.dispose) Fit.prototype[Symbol.dispose] = Fit.prototype.free;
+
+/**
  * SGP4 propagator for a single satellite
  *
  * Wraps an initialized [`Sgp4`] model for use from JavaScript. All times are minutes since
@@ -23,6 +187,12 @@
  * ```
  */
 export class Satellite {
+    static __wrap(ptr) {
+        const obj = Object.create(Satellite.prototype);
+        obj.__wbg_ptr = ptr;
+        SatelliteFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
@@ -105,11 +275,11 @@ export class Satellite {
      * Orbital inclination
      *
      * # Returns
-     * * `inclination` - Inclination \[deg\]
+     * * `inclination_deg` - Inclination \[deg\]
      * @returns {number}
      */
-    get inclination() {
-        const ret = wasm.satellite_inclination(this.__wbg_ptr);
+    get inclinationDeg() {
+        const ret = wasm.satellite_inclinationDeg(this.__wbg_ptr);
         return ret;
     }
     /**
@@ -164,8 +334,9 @@ export class Satellite {
     /**
      * Parse the first element set in a string
      *
-     * Accepts a TLE (2 or 3 lines) or an OMM in KVN format. Text starting with
-     * `CCSDS_OMM_VERS` is parsed as OMM KVN, otherwise as TLE.
+     * Accepts a TLE (2 or 3 lines) or an OMM in KVN format. Text whose first
+     * line other than a KVN `COMMENT` starts with `CCSDS_OMM_VERS`, in any
+     * case, is parsed as OMM KVN, otherwise as TLE.
      *
      * # Arguments
      * * `text` - Element set text
@@ -263,6 +434,151 @@ export class Satellite {
         return v1;
     }
     /**
+     * Fit a new element set, starting from this one
+     *
+     * As [`fit_gp`], with this element set as the initial guess. Its name,
+     * catalog number and other identifying fields carry over, as do ndot and
+     * nddot, and its B* centers the B* prior.
+     *
+     * # Arguments
+     * * `times_unix_ms` - Observation times, milliseconds since 1970-01-01 00:00:00 UTC \[ms\]
+     * * `data` - TEME states `[x, y, z, vx, vy, vz, ...]` \[km, km/s\] or positions
+     *   `[x, y, z, ...]` \[km\], one per time
+     * * `position_sigma` - One-sigma position noise \[km\], at least 0
+     * * `velocity_sigma` - One-sigma velocity noise \[km/s\], at least 0; unused for positions
+     *
+     * # Returns
+     * * `Ok(Fit)` - The converged fit
+     * * `Err(JsError)` - As for [`fit_gp`]
+     *
+     * # Errors
+     * * As for [`fit_gp`]
+     *
+     * # Examples
+     * ```rust
+     * use mako_sgp4_wasm::Satellite;
+     *
+     * // Positions every 10 minutes for 6 hours from a TLE
+     * let tle = "\
+     * 1 25544U 98067A   08264.51782528 -.00002182 -00100-2 -11606-4 0  2921
+     * 2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537";
+     * let sat = Satellite::new(tle).ok().unwrap();
+     * let times: Vec<f64> = (0..37).map(|k| sat.epoch_unix_ms() + k as f64 * 600_000.0).collect();
+     * let positions: Vec<f64> = (0..37)
+     *     .flat_map(|k| sat.propagate(k as f64 * 10.0).ok().unwrap()[..3].to_vec())
+     *     .collect();
+     *
+     * // Refit from the TLE with 10 m noise; the catalog number carries over
+     * let fit = sat.refit(&times, &positions, 0.01, 0.0).ok().unwrap();
+     * assert_eq!(fit.satellite().norad_id(), 25544);
+     * ```
+     * @param {Float64Array} times_unix_ms
+     * @param {Float64Array} data
+     * @param {number} position_sigma
+     * @param {number} velocity_sigma
+     * @returns {Fit}
+     */
+    refit(times_unix_ms, data, position_sigma, velocity_sigma) {
+        const ptr0 = passArrayF64ToWasm0(times_unix_ms, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(data, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.satellite_refit(this.__wbg_ptr, ptr0, len0, ptr1, len1, position_sigma, velocity_sigma);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Fit.__wrap(ret[0]);
+    }
+    /**
+     * Write the element set as an OMM in KVN format
+     *
+     * # Returns
+     * * `Ok(String)` - One OMM record
+     * * `Err(JsError)` - If a field can't be written
+     *
+     * # Errors
+     * * If the OMM writer rejects the element set
+     *
+     * # Examples
+     * ```rust
+     * use mako_sgp4_wasm::Satellite;
+     *
+     * // Parse a TLE
+     * let tle = "\
+     * 1 25544U 98067A   08264.51782528 -.00002182 -00100-2 -11606-4 0  2921
+     * 2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537";
+     * let sat = Satellite::new(tle).ok().unwrap();
+     *
+     * // Write it as OMM KVN
+     * let text = sat.to_omm_kvn().ok().unwrap();
+     * assert!(text.contains("NORAD_CAT_ID   = 25544"));
+     * ```
+     * @returns {string}
+     */
+    toOmmKvn() {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.satellite_toOmmKvn(this.__wbg_ptr);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * Write the element set as a TLE
+     *
+     * # Returns
+     * * `Ok(String)` - Two lines, or three with a name line
+     * * `Err(JsError)` - If a field doesn't fit the TLE format
+     *
+     * # Errors
+     * * If the TLE writer rejects the element set, for example a catalog
+     *   number above 339999
+     *
+     * # Examples
+     * ```rust
+     * use mako_sgp4_wasm::Satellite;
+     *
+     * // Parse a TLE
+     * let tle = "\
+     * 1 25544U 98067A   08264.51782528 -.00002182 -00100-2 -11606-4 0  2921
+     * 2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537";
+     * let sat = Satellite::new(tle).ok().unwrap();
+     *
+     * // Write it back: the same two data lines
+     * let text = sat.to_tle().ok().unwrap();
+     * assert!(text.starts_with("1 25544U 98067A   08264.51782528"));
+     * ```
+     * @returns {string}
+     */
+    toTle() {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.satellite_toTle(this.__wbg_ptr);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
      * Propagate a geodetic ground track
      *
      * Positions are rotated into an Earth-fixed frame by GMST (neglecting polar motion) and
@@ -344,6 +660,66 @@ export class Satellite {
     }
 }
 if (Symbol.dispose) Satellite.prototype[Symbol.dispose] = Satellite.prototype.free;
+
+/**
+ * Fit a GP element set to TEME states or positions
+ *
+ * Runs mako-sgp4's `fit_gp` with default options. `data` holds 6 values per
+ * time for states or 3 for positions. The fit epoch is the latest
+ * observation time, rounded to the TLE epoch grid. Position-only data
+ * usually needs a starting element set; use [`Satellite::refit`] for that.
+ *
+ * # Arguments
+ * * `times_unix_ms` - Observation times, milliseconds since 1970-01-01 00:00:00 UTC \[ms\]
+ * * `data` - TEME states `[x, y, z, vx, vy, vz, ...]` \[km, km/s\] or positions
+ *   `[x, y, z, ...]` \[km\], one per time
+ * * `position_sigma` - One-sigma position noise \[km\], at least 0
+ * * `velocity_sigma` - One-sigma velocity noise \[km/s\], at least 0; unused for positions
+ *
+ * # Returns
+ * * `Ok(Fit)` - The converged fit
+ * * `Err(JsError)` - If the input is malformed or the fit fails
+ *
+ * # Errors
+ * * If `data` isn't 3 or 6 values per time, or a time isn't finite
+ * * If the fit rejects the input or doesn't converge; the message names the
+ *   reason, with the RMS for a fit that didn't converge
+ *
+ * # Examples
+ * ```rust
+ * use mako_sgp4_wasm::{Satellite, fit_gp};
+ *
+ * // States every 10 minutes for 6 hours from a TLE
+ * let tle = "\
+ * 1 25544U 98067A   08264.51782528 -.00002182 -00100-2 -11606-4 0  2921
+ * 2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537";
+ * let sat = Satellite::new(tle).ok().unwrap();
+ * let times: Vec<f64> = (0..37).map(|k| sat.epoch_unix_ms() + k as f64 * 600_000.0).collect();
+ * let states: Vec<f64> = (0..37)
+ *     .flat_map(|k| sat.propagate(k as f64 * 10.0).ok().unwrap())
+ *     .collect();
+ *
+ * // Fit with 10 m and 1 cm/s noise; nothing is rejected
+ * let fit = fit_gp(&times, &states, 0.01, 1e-5).ok().unwrap();
+ * assert!(fit.rejected().is_empty());
+ * ```
+ * @param {Float64Array} times_unix_ms
+ * @param {Float64Array} data
+ * @param {number} position_sigma
+ * @param {number} velocity_sigma
+ * @returns {Fit}
+ */
+export function fitGp(times_unix_ms, data, position_sigma, velocity_sigma) {
+    const ptr0 = passArrayF64ToWasm0(times_unix_ms, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF64ToWasm0(data, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.fitGp(ptr0, len0, ptr1, len1, position_sigma, velocity_sigma);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return Fit.__wrap(ret[0]);
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -370,6 +746,9 @@ function __wbg_get_imports() {
     };
 }
 
+const FitFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_fit_free(ptr, 1));
 const SatelliteFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_satellite_free(ptr, 1));
@@ -377,6 +756,11 @@ const SatelliteFinalization = (typeof FinalizationRegistry === 'undefined')
 function getArrayF64FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
+}
+
+function getArrayU32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
 let cachedFloat64ArrayMemory0 = null;
@@ -391,12 +775,27 @@ function getStringFromWasm0(ptr, len) {
     return decodeText(ptr >>> 0, len);
 }
 
+let cachedUint32ArrayMemory0 = null;
+function getUint32ArrayMemory0() {
+    if (cachedUint32ArrayMemory0 === null || cachedUint32ArrayMemory0.byteLength === 0) {
+        cachedUint32ArrayMemory0 = new Uint32Array(wasm.memory.buffer);
+    }
+    return cachedUint32ArrayMemory0;
+}
+
 let cachedUint8ArrayMemory0 = null;
 function getUint8ArrayMemory0() {
     if (cachedUint8ArrayMemory0 === null || cachedUint8ArrayMemory0.byteLength === 0) {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function passArrayF64ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 8, 8) >>> 0;
+    getFloat64ArrayMemory0().set(arg, ptr / 8);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passStringToWasm0(arg, malloc, realloc) {
@@ -477,6 +876,7 @@ function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     wasmModule = module;
     cachedFloat64ArrayMemory0 = null;
+    cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();
     return wasm;
